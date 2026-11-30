@@ -341,7 +341,121 @@ assert.match(morningHtml, /const PREDICTION_VERIFICATIONS=/);
   assert.equal(missing.met, 0, '資料不足不得算達標');
   assert.equal(missing.unknown, 4, '資料不足要標成未知，不是未達');
   assert.match(morningHtml, /<div id="entry"><\/div>/);
-  assert.match(morningHtml, /entry:entryConditions\(L,meta,stock\)/);
+  assert.match(morningHtml, /entry:entryWithLive\(entryConditions\(L,meta,stock\),live,meta,stock,taipeiDate\(\)\)/);
+}
+// 盤中暫估：直接執行 morning.html 的 INTRADAY 區塊（不另抄一份邏輯）
+{
+  const m = morningHtml.match(/\/\/ INTRADAY-BEGIN[\s\S]*?\/\/ INTRADAY-END/);
+  assert.ok(m, 'morning.html 必須有 INTRADAY-BEGIN／INTRADAY-END 區塊');
+  const tp = (ms) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  };
+  const weekdaysSince = (a, b) => { let n = 0; for (let t = Date.parse(a) + 864e5; t <= Date.parse(b); t += 864e5) { const wd = new Date(t).getUTCDay(); if (wd >= 1 && wd <= 5) n += 1; } return n; };
+  const live = new Function('hasNum', 'numberOrNull', 'validDate', 'taipeiDate', 'taipeiTimestamp', 'weekdayTradingDaysSince', 'pcs',
+    m[0] + '\nreturn {INTRADAY_RULES,intradayUrl,parseIntradayQuotes,intradayPhase,intradayIndexSeries,intradayPoolRows,intradayState,entryWithLive,liveSummary,liveHeadline};')(
+    (v) => typeof v === 'number' && isFinite(v),
+    (v) => { if (v == null || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; },
+    (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v),
+    (ms) => tp(ms).slice(0, 10),
+    tp,
+    weekdaysSince,
+    (v) => (v == null ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'),
+  );
+  const at = (text) => Date.parse(text + ':00+08:00');
+  const sec = (text) => at(text) / 1000;
+  // 一次請求：59 檔＋加權指數，不逐檔、不經 FinMind
+  const url = live.intradayUrl(FIXED_STOCK_CODES);
+  assert.equal(url.split('/quotes/')[1].split(',').length, 60);
+  assert.match(url, /^https:\/\/ws\.api\.cnyes\.com\/ws\/api\/v1\/quote\/quotes\/TWS:6669:STOCK,/);
+  assert.match(url, /,TWS:TSE01:INDEX$/);
+  assert.doesNotMatch(url, /finmind/i);
+  assert.match(morningHtml, /cnyesQuotes\(\)\n  \]\);/, '報價要跟其他來源一起、只打一次');
+  const row = (code, price, time, prev = price) => ({ 200010: code, 6: price, 21: prev, 200007: sec(time) });
+  const payload = { statusCode: 200, data: [...FIXED_STOCK_CODES.map((code) => row(code, 80, '2026-11-30 11:42', 82)), row('TSE01', 41119.55, '2026-11-30 11:43', 39308.08), row('9999', 5, '2026-11-30 11:42')] };
+  const quoteNow = at('2026-11-30 11:45');
+  const quotes = live.parseIntradayQuotes(payload, FIXED_STOCK_CODES, quoteNow);
+  const msPayload = { statusCode: 200, data: payload.data.map((r) => ({ ...r, 200007: r[200007] * 1000 })) };
+  assert.equal(live.parseIntradayQuotes(msPayload, FIXED_STOCK_CODES, quoteNow), null, '時間單位不對（毫秒）就整包不用，不顯示怪日期');
+  assert.equal(live.parseIntradayQuotes(payload, FIXED_STOCK_CODES, at('2026-12-20 11:45')), null, '超過 10 天的舊報價不用');
+  assert.equal(quotes.count, 59, '池外代號不收');
+  assert.equal(quotes.index.date, '2026-11-30');
+  assert.equal(quotes.stocks['2330'].time, '2026-11-30 11:42');
+  assert.equal(live.parseIntradayQuotes({ statusCode: 200, data: payload.data.filter((r) => r[200010] !== 'TSE01') }, FIXED_STOCK_CODES, quoteNow), null, '沒有指數就整包不用');
+  assert.equal(live.parseIntradayQuotes({ statusCode: 200, data: payload.data.slice(20) }, FIXED_STOCK_CODES, quoteNow), null, '少於 50 檔就整包不用');
+  assert.equal(live.parseIntradayQuotes({ statusCode: 500, data: payload.data }, FIXED_STOCK_CODES, quoteNow), null);
+  // 指數估算：最新報酬指數 ×（加權指數現價 ÷ 昨收），只在剛好隔一個交易日時才估
+  const idx = [{ date: '2026-11-26', price: 90000 }, { date: '2026-11-27', price: 90903 }];
+  const calendar = ['2026-11-27', '2026-11-30', '2026-12-01'];
+  const est = live.intradayIndexSeries(idx, quotes, calendar);
+  assert.equal(est.length, 3);
+  assert.equal(est[2].date, '2026-11-30');
+  assert.ok(Math.abs(est[2].price - 90903 * 41119.55 / 39308.08) < 1e-6);
+  assert.equal(est[2].estimated, true);
+  assert.equal(idx.length, 2, '不得改到原本的日資料');
+  assert.equal(live.intradayIndexSeries([...idx, { date: '2026-11-30', price: 95000 }], quotes, calendar), null, '官方日資料已到當天就不估');
+  assert.equal(live.intradayIndexSeries(idx.slice(0, 1), quotes, ['2026-11-26', '2026-11-27', '2026-11-30']), null, '中間隔著交易日（11/27）不估');
+  assert.equal(live.intradayIndexSeries(idx.slice(0, 1), quotes, null), null, '沒有日曆時用平日估，隔一個平日也不估');
+  assert.ok(live.intradayIndexSeries(idx, quotes, null), '沒有日曆、週五接週一仍可估');
+  // 股票池：便宜度算式要與更新腳本一致
+  const pool = [
+    { name: '甲', code: '2330', J: 100, Jdate: '2026-11-27', div1: 5, divEarn1: 4, avgYld5: 0.05, cheap: 1, divYldAll: 0.05 },
+    { name: '乙', code: '0056', J: 130, Jdate: '2026-11-27', div1: 5, divEarn1: 5, avgYld5: 0.05, cheap: 0.769, divYldAll: 0.0385 },
+    { name: '丙', code: '6669', J: 80, Jdate: '2026-11-30', div1: 5, divEarn1: 5, avgYld5: 0.05, cheap: 1.25, divYldAll: 0.0625 }
+  ];
+  const applied = live.intradayPoolRows(pool, quotes);
+  assert.equal(applied.used, 1);
+  assert.deepEqual(applied.kept, ['乙'], '與快照價相差超過 30% 的沿用快照並列名');
+  assert.equal(applied.rows[0].J, 80);
+  assert.equal(applied.rows[0].Jdate, '2026-11-30');
+  assert.equal(applied.rows[0].cheap, buildCandidate([pool[0]], new Map([['2330', 80]]), '2026-11-30').updated[0].cheap, '便宜度必須等於更新腳本用同一價格算出來的值');
+  assert.equal(applied.rows[0].divYldAll, 0.0625);
+  assert.equal(applied.rows[0].divYldEarn, 0.05);
+  assert.equal(applied.rows[1], pool[1], '跳動過大的那一列原封不動');
+  assert.equal(applied.rows[2], pool[2], '報價日沒有比快照新就照舊，也不算異常');
+  assert.equal(applied.time, '2026-11-30 11:42');
+  assert.equal(pool[0].J, 100, '不得改到快照本身');
+  assert.equal(live.intradayPoolRows([pool[2]], quotes), null, '沒有任何一檔比快照新就不套用');
+  // 標示：盤中掛「盤中暫估」；收盤後只有指數還在估算才掛「收盤暫估」
+  assert.equal(live.intradayPhase('2026-11-30', at('2026-11-30 11:45')), '盤中');
+  assert.equal(live.intradayPhase('2026-11-30', at('2026-11-30 13:30')), '收盤');
+  assert.equal(live.intradayPhase('2026-11-27', at('2026-11-28 10:00')), '收盤', '週六看到的是週五收盤');
+  const during = live.intradayState(quotes, est, applied, at('2026-11-30 11:45'));
+  assert.equal(during.badge, '盤中暫估');
+  assert.equal(during.phase, '盤中');
+  assert.equal(live.intradayState(quotes, est, applied, at('2026-11-30 15:00')).badge, '收盤暫估');
+  assert.equal(live.intradayState(quotes, null, applied, at('2026-11-30 21:30')).badge, null, '收盤後指數官方資料已到：不掛橘色標籤');
+  assert.equal(live.intradayState(quotes, null, applied, at('2026-11-30 11:45')).badge, '盤中暫估');
+  assert.equal(live.intradayState(quotes, null, null, at('2026-11-30 11:45')), null, '沒有任何暫時值就當作沒有');
+  assert.equal(live.intradayState(null, null, null, at('2026-11-30 11:45')), null);
+  const E = { met: 2, total: 4, unknown: 0, items: [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }] };
+  const liveMeta = { index: { asOf: '2026-11-27' }, margin: { asOf: '2026-11-27' } };
+  const poolStock = { priceMeta: { asOf: '2026-11-27' }, dividendsAsOf: '2026-11-27' };
+  const tagged = live.entryWithLive(E, during, liveMeta, poolStock);
+  assert.equal(tagged.badge, '盤中暫估');
+  assert.equal(tagged.met, 2, '標示不得改到達標數');
+  assert.match(tagged.items[0].tag, /盤中估算 · 報價 11-30 11:43（官方日資料截至 2026-11-27）/);
+  assert.match(tagged.items[1].tag, /盤中估算 · 融資那一腿沿用 2026-11-27/);
+  assert.match(tagged.items[2].tag, /盤中暫時值 · 11-30 11:42（1 檔，鉅亨網；股利資料截至 2026-11-27）/);
+  assert.match(tagged.items[3].tag, /資料截至 2026-11-27（11-30 的融資約當晚 21 點後公布）/);
+  const plain = live.entryWithLive(E, null, liveMeta, poolStock);
+  assert.equal(plain.badge, null);
+  assert.deepEqual(plain.items.map((i) => i.tag), ['資料截至 2026-11-27', '依收盤後資料', '股價資料截至 2026-11-27', '資料截至 2026-11-27']);
+  assert.equal(E.items[0].tag, undefined, '不得改到原物件');
+  assert.match(live.entryWithLive(E, null, liveMeta, poolStock, '2026-12-01').items[3].tag, /資料截至 2026-11-27（今天若有開盤，融資約當晚 21 點後公布）/, '報價讀不到時，平日仍提示融資公布時間');
+  assert.equal(live.entryWithLive(E, null, liveMeta, poolStock, '2026-11-28').items[3].tag, '資料截至 2026-11-27', '週末不提示');
+  assert.equal(live.liveHeadline(during, liveMeta), '【盤中暫估】指數與股票池用的是當下報價，融資沿用 2026-11-27；收盤後以官方資料為準。');
+  assert.equal(live.liveHeadline(live.intradayState(quotes, est, null, at('2026-11-30 21:30')), { margin: { asOf: '2026-11-30' } }), '【收盤暫估】指數用的是當下報價；收盤後以官方資料為準。', '融資當天資料已到就不寫沿用；沒用到股票池報價就不提股票池');
+  assert.equal(live.liveHeadline(null, liveMeta), '');
+  assert.match(live.liveSummary(during, liveMeta), /指數為盤中估算（加權指數今日 \+4\.6%，報價 11-30 11:43）；股票池用盤中報價（11-30 11:42，1 檔）；融資資料截至 2026-11-27。報價來源鉅亨網（非官方），收盤後以官方資料為準。/);
+  const afterClose = live.intradayState(quotes, null, applied, at('2026-11-30 21:30'));
+  assert.match(live.entryWithLive(E, afterClose, liveMeta, poolStock).items[1].tag, /指數、融資為日資料；股票池用收盤報價（鉅亨網）/);
+  assert.match(live.entryWithLive(E, afterClose, liveMeta, poolStock).items[2].tag, /收盤報價 · 11-30 11:42/);
+  assert.match(live.liveSummary(afterClose, liveMeta), /其餘為收盤後日資料。$/);
+  // 門檻與公式沒有被這次改動碰到
+  assert.match(morningHtml, /const ENTRY_RULES=Object\.freeze\(\{tempMax:50,cheapMin:1\.0,marginPeakMax:-0\.30\}\);/);
+  assert.match(morningHtml, /絕不逐檔請求 59 檔價格/);
+  console.log('INTRADAY TEST OK: single-request URL, quote parsing, index estimate, pool recompute parity, jump guard, labels');
 }
 assert.match(morningHtml, /const PREDICTION_CALIBRATION_POLICY=/);
 assert.match(morningHtml, /p2:\{status:'hit'/);
@@ -357,7 +471,7 @@ assert.doesNotMatch(morningHtml, /return BRIEF\.members;/);
 assert.match(morningHtml, /if\(!CANONICAL_STOCK_POOL\)/);
 assert.match(morningHtml, /缺資料者不作本次價位判斷，其餘個股照常分析/);
 assert.match(morningHtml, /focusStocks/);
-assert.match(morningHtml, /CANONICAL_STOCK_POOL=\{price:s\.price\|\|\{\},fundamentals:s\.fundamentals\|\|\{\},stocks:s\.stocks\}/);
+assert.match(morningHtml, /CANONICAL_STOCK_POOL=\{price:s\.price\|\|\{\},fundamentals:s\.fundamentals\|\|\{\},dividends:s\.dividends\|\|\{\},stocks:s\.stocks\}/);
 assert.doesNotMatch(morningHtml, /item\.sub=joinSub\(item\.sub,stockPoolMetaText\(stock\)/);
 assert.doesNotMatch(morningHtml, /sub:joinSub\(sub,meta\?metaShort\(meta\):''\)/);
 assert.match(morningHtml, /if\(p\.status==='pending'&&valuationUnavailable/);

@@ -59,6 +59,8 @@ h2{font-size:14px;letter-spacing:1.5px;color:var(--sub);margin:30px 0 12px;text-
 .entry-row .t{font-weight:700;display:flex;gap:6px;align-items:center}
 .entry-row .n{margin-top:3px;font-variant-numeric:tabular-nums}
 .entry-row .g{color:var(--sub);font-size:11.5px}
+.entry-live{font-size:12px;font-weight:700;color:#fff;background:#d9822b;border-radius:10px;padding:2px 9px;align-self:center}
+.entry-row .s{color:var(--sub);font-size:11px;margin-top:2px}
 .entry-note{margin-top:10px;font-size:11.5px;color:var(--sub);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
 .outlook{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .sc{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
@@ -126,7 +128,7 @@ footer{margin-top:36px;font-size:11.5px;color:var(--sub);line-height:1.7;border-
 <h2>近期晨報</h2>
 <div class="hist" id="hist"></div>
 
-<footer>本頁開啟或按「🔄 立即更新」時，即時重抓：台股指數／趨勢燈／市場溫度、融資、美元台幣、美股三指數、VIX、比特幣與以太幣（FinMind、CoinGecko，免金鑰不耗 AI 額度）。日經、美債殖利率、美元指數、黃金與期貨為最後晨報快照；七人評論、預測簿與判定為最後一次晨報編輯內容，需 Claude 重跑晨報才會更新。每項數字均標示資料來源與資料截至日。預測以情境與觸發條件表達，不構成投資建議；暫無資料不納入命中判定。
+<footer>本頁開啟或按「🔄 立即更新」時，即時重抓：台股指數／趨勢燈／市場溫度、融資、美元台幣、美股三指數、VIX、比特幣與以太幣（FinMind、CoinGecko，免金鑰不耗 AI 額度）；同時向鉅亨網要一次 59 檔與加權指數的當下報價，用來暫估盤中的趨勢燈、溫度與股票池便宜度（非官方來源，標「盤中暫估」者收盤後以官方資料為準；融資盤中沒有）。日經、美債殖利率、美元指數、黃金與期貨為最後晨報快照；七人評論、預測簿與判定為最後一次晨報編輯內容，需 Claude 重跑晨報才會更新。每項數字均標示資料來源與資料截至日。預測以情境與觸發條件表達，不構成投資建議；暫無資料不納入命中判定。
 <br><br>頭像：Munger © Nick（CC BY 2.0）、Dalio © Web Summit（CC BY 2.0）、Marks © kellywritershouse（CC BY 2.0）、Kostolany © Bennys Buidl Fabrik（CC BY-SA 4.0）、Buffett（U.S. ITA）與 Graham 為公共領域；以上為 Wikimedia Commons 授權照片之素描化衍生作品。彼得・林區為使用者提供之素描肖像。</footer>
 </div>
 
@@ -170,12 +172,12 @@ function renderAll(D){
   alertsEl.innerHTML=(D.alerts&&D.alerts.length)?'<div class="alerts">'+D.alerts.map(a=>`<div class="alert ${a.level==='warn'?'warn':''}">${a.level==='warn'?'🟡':'🔴'} ${a.txt}</div>`).join('')+'</div>':'';
   const entryEl=document.getElementById('entry'),E=D.entry;
   if(entryEl)entryEl.innerHTML=E?`<div class="entry">
-    <div class="entry-head"><span class="entry-count">已達 ${E.met} / ${E.total}</span><span class="entry-verdict">${E.unknown?`${E.unknown} 項資料讀取中或不足，暫不列入。`:''}${E.met===E.total?'四項齊備：協議上可以開始分批。':'尚未齊備：協議上續備現金、不猜底。'}</span></div>
+    <div class="entry-head">${E.badge?`<span class="entry-live">${E.badge}</span>`:''}<span class="entry-count">已達 ${E.met} / ${E.total}</span><span class="entry-verdict">${E.unknown?`${E.unknown} 項資料讀取中或不足，暫不列入。`:''}${E.met===E.total?'四項齊備：協議上可以開始分批。':'尚未齊備：協議上續備現金、不猜底。'}${E.badge?'（含暫估值，收盤後以官方資料為準）':''}</span></div>
     <div class="entry-bar">${E.items.map(i=>`<div class="entry-seg ${i.met===true?'met':i.met===null?'na':''}" title="${i.label}"></div>`).join('')}</div>
     <div class="entry-rows">${E.items.map(i=>`<div class="entry-row"><div class="t"><span class="dot ${i.met===true?'ok':i.met===null?'warn':'bad'}"></span>${i.label}</div>
       <div class="n">現在 <b>${i.now??'—'}</b> · 門檻 ${i.target}</div>
-      <div class="g">${i.met===true?'已達標':i.met===null?'資料讀取中或不足':i.gap}</div></div>`).join('')}</div>
-    <div class="entry-note">這四項是「落底訊號」：只回報看得到的事實到了沒，不預測會跌到哪裡。四項齊備才開始分批，是智囊團協議的進場規則，不是買賣建議。數值隨本頁即時資料更新。</div></div>`:'';
+      <div class="g">${i.met===true?'已達標':i.met===null?'資料讀取中或不足':i.gap}</div>${i.tag?`<div class="s">${i.tag}</div>`:''}</div>`).join('')}</div>
+    <div class="entry-note">這四項是「落底訊號」：只回報看得到的事實到了沒，不預測會跌到哪裡。四項齊備才開始分批，是智囊團協議的進場規則，不是買賣建議。數值隨本頁即時資料更新；掛橘色「盤中暫估」時，指數與股票池用的是當下報價（鉅亨網，非官方），收盤後以官方資料為準。融資金額盤中沒有，一律沿用最新一個交易日。</div></div>`:'';
   document.getElementById('tiles').innerHTML=D.groups.map(g=>`<section class="metric-section"><h2 style="margin-top:18px">${g.name}</h2><div class="grid">`+
     g.items.map(t=>`<div class="tile ${t.light==='bad'?'bad':''}">
       <div class="k"><span class="dot ${t.light}"></span>${t.label}</div>
@@ -295,7 +297,7 @@ function makeQuarterlyMeta(source,asOf,periodEnd,validUntil,fetchedAt,errorType)
   meta.state='snapshot';
   return meta;
 }
-function errorText(type){return {quota:'額度限制',network:'連線或 CORS 問題',http:'HTTP 回應錯誤',server:'資料服務錯誤',empty:'來源無資料',schema:'資料格式不符',parse:'回應無法解析',missing_price_date:'股價資料日未提供，不能確認',missing_fundamental_date:'財報日期未提供，不能確認'}[type]||'未知錯誤';}
+function errorText(type){return {quota:'額度限制',network:'連線或 CORS 問題',http:'HTTP 回應錯誤',server:'資料服務錯誤',empty:'來源無資料',schema:'資料格式不符',partial:'報價不完整，可能剛開盤或來源異常',parse:'回應無法解析',missing_price_date:'股價資料日未提供，不能確認',missing_fundamental_date:'財報日期未提供，不能確認'}[type]||'未知錯誤';}
 function stateText(meta){
   if(meta&&meta.kind==='stock-price')return {latest:'股價最新可用日資料',snapshot:'股價資料快照',stale:'股價資料快照',unavailable:'股價暫無資料'}[meta.state]||'股價暫無資料';
   if(meta&&meta.kind==='quarterly')return {snapshot:'財報／EPS資料快照',stale:'財報／EPS資料快照',unavailable:'財報狀態無法確認'}[meta.state]||'財報狀態無法確認';
@@ -348,8 +350,10 @@ function stockPriceMissing(item){return !!(item&&item.dataStatus&&(item.dataStat
 function stockFundamentalsMissing(item){return !!(item&&item.dataStatus&&(item.dataStatus.fundamentals==='missing'||stockExcluded(item,'fundamentals')));}
 function stockAnalysisExcluded(item){return stockPriceMissing(item)||stockFundamentalsMissing(item)||['valuation','score','signal'].some(function(key){return stockExcluded(item,key);});}
 function medianNumbers(values){const xs=values.filter(hasNum).sort(function(a,b){return a-b;});return xs.length?xs[Math.floor(xs.length/2)]:null;}
-function stockPoolInfo(calendarResult){
-  const explicit=CANONICAL_STOCK_POOL||(BRIEF.sourceMeta&&BRIEF.sourceMeta.stockPool?BRIEF.sourceMeta.stockPool:{});
+function stockPoolInfo(calendarResult,livePool){
+  const canonical=CANONICAL_STOCK_POOL||(BRIEF.sourceMeta&&BRIEF.sourceMeta.stockPool?BRIEF.sourceMeta.stockPool:{});
+  // livePool：按「立即更新」時用最新報價重算過的 59 列（見 INTRADAY 區塊）；股價快照的資料日不變。
+  const explicit=livePool&&CANONICAL_STOCK_POOL?Object.assign({},canonical,{stocks:livePool.rows}):canonical;
   // 新快照格式記錄股價日與財報期末；舊 canonical 仍可使用其最後完整
   // 快照，但只能標成快照資料截至日，不能冒充新一期財報。
   const price=explicit.price||{};
@@ -379,7 +383,8 @@ function stockPoolInfo(calendarResult){
     priceCoverage:price.coverage||(poolStocks.length?analyzable.length+'/'+poolStocks.length:null),
     fundamentalsCoverage:fundamentals.coverage||null,priceExcluded:priceExcluded,fundamentalsExcluded:fundamentalsExcluded,
     canonicalValid:!!CANONICAL_STOCK_POOL,analyzableCount:analyzable.length,cheapSampleSize:cheapSample.length,akSampleSize:akSample.length,
-    medCheapMetadata:medMeta,medCheapMismatch:!medMatches
+    medCheapMetadata:medMeta,medCheapMismatch:!medMatches,
+    dividendsAsOf:explicit.dividends&&validDate(explicit.dividends.asOf)?explicit.dividends.asOf:null
   };
 }
 let STOCK_POOL=stockPoolInfo();
@@ -463,6 +468,18 @@ async function coinGecko(){
   const btc=payload&&payload.bitcoin,eth=payload&&payload.ethereum;
   if(!btc||!eth||!hasNum(numberOrNull(btc.usd))||numberOrNull(btc.usd)<=0||!hasNum(numberOrNull(eth.usd))||numberOrNull(eth.usd)<=0||!hasNum(numberOrNull(btc.usd_24h_change))||!hasNum(numberOrNull(eth.usd_24h_change)))return {data:null,meta:unavailableMeta('CoinGecko',fetchedAt,'schema')};
   return {data:{bitcoin:{usd:numberOrNull(btc.usd),usd_24h_change:numberOrNull(btc.usd_24h_change)},ethereum:{usd:numberOrNull(eth.usd),usd_24h_change:numberOrNull(eth.usd_24h_change)}},meta:makeMeta('CoinGecko',taipeiDate(),fetchedAt,'latest',1)};
+}
+async function cnyesQuotes(){
+  const fetchedAt=taipeiTimestamp();
+  let response,payload;
+  try{response=await fetch(intradayUrl(POOL_CODES),{cache:'no-store'});}catch(e){return {data:null,meta:unavailableMeta('鉅亨網',fetchedAt,'network')};}
+  if(!response.ok)return {data:null,meta:unavailableMeta('鉅亨網',fetchedAt,response.status===429?'quota':'http')};
+  try{payload=await response.json();}catch(e){return {data:null,meta:unavailableMeta('鉅亨網',fetchedAt,'parse')};}
+  let data=null;
+  try{data=parseIntradayQuotes(payload,POOL_CODES);}catch(e){return {data:null,meta:unavailableMeta('鉅亨網',fetchedAt,'schema')};}
+  // 有回應但湊不滿 50 檔或沒有指數：可能剛開盤還沒成交，不一定是格式壞了。
+  if(!data)return {data:null,meta:unavailableMeta('鉅亨網',fetchedAt,payload&&payload.statusCode===200&&Array.isArray(payload.data)?'partial':'schema')};
+  return {data:data,meta:makeMeta('鉅亨網',data.index.date,fetchedAt,'latest',3)};
 }
 
 // ===== 評分表 v2：缺任何必要資料就不產生正式總溫度 =====
@@ -560,7 +577,8 @@ function safeMembers(L,meta,stock){
     return BRIEF.members.map(function(member){return Object.assign({},member,{today:'股票池最新快照載入中；暫不引用舊價格或資料日。'});});
   }
   const indexMeta=displayMeta(meta.index,STATIC_META.taiwan),marginMeta=displayMeta(meta.margin,STATIC_META.margin),fxMeta=displayMeta(meta.fx,STATIC_META.fx),cryptoMeta=displayMeta(meta.crypto,STATIC_META.pre);
-  const totalText=hasNum(L.total)?'正式溫度 '+L.total+'／100（'+L.zone+'）':'正式總溫度暫不計算';
+  const live=meta.live||null,liveWord=live?live.phase:'';
+  const totalText=hasNum(L.total)?(live&&live.badge?live.badge+'溫度 ':'正式溫度 ')+L.total+'／100（'+L.zone+'）':'正式總溫度暫不計算';
   const focusStocks=stock.focusStocks||[];
   const focusText=focusStocks.length?focusStocks.map(function(item){return stockPriceMissing(item)?item.name+'本次缺價（最後已知 '+fmt(item.J)+'，截至 '+(item.Jdate||'未提供')+'）':item.name+' '+fmt(item.J);}).join('、'):'股票池指定個股';
   const focusHasMissing=focusStocks.some(stockPriceMissing);
@@ -571,8 +589,8 @@ function safeMembers(L,meta,stock){
     else if(member.id==='kost')text='融資為'+metaShort(marginMeta)+'；美元／台幣為'+metaShort(fxMeta)+'。'+(hasNum(L.marMoneyPeak)?'融資金額距峰值 '+pcs(L.marMoneyPeak)+'（張數 '+pcs(L.marPeak)+'），僅依各自資料截至日判讀。':hasNum(L.marPeak)?'融資張數距峰值 '+pcs(L.marPeak)+'，僅依各自資料截至日判讀。':'不對籌碼強弱作即時判斷。');
     else if(member.id==='lynch')text='全球指數使用'+metaShort(STATIC_META.global)+'。這是每日快照，不把它寫成盤中或最新市場判斷。';
     else if(member.id==='dalio')text='加密貨幣為'+metaShort(cryptoMeta)+'；VIX、美元與美債使用'+metaShort(STATIC_META.risk)+'。資料不是同一時間點，不下即時風險結論。';
-    else if(member.id==='graham')text=stockValuationUsable(stock)&&hasNum(stock.medCheap)&&hasNum(stock.medAK)?'股票池便宜度中位數 '+stock.medCheap.toFixed(2)+'，EPS 成長中位數 '+pcs(stock.medAK)+'。缺資料個股已從本次計算排除，不會拖住其餘分析。':'估值不可用：'+stockPoolIssueText(stock)+'；缺少必要數值時才無法計算。';
-    else if(member.id==='buffett')text=stockPriceUsable(stock)?focusText+(focusHasMissing?'；缺資料者不作本次價位判斷，其餘個股照常分析。':'的收盤價已更新至 '+priceAsOf+'；估值仍依財報／EPS資料日判讀。'):'股票池股價資料不可用，不以它建議進出。';
+    else if(member.id==='graham')text=stockValuationUsable(stock)&&hasNum(stock.medCheap)&&hasNum(stock.medAK)?'股票池便宜度中位數 '+stock.medCheap.toFixed(2)+(live&&live.poolLive?'（'+liveWord+'報價 '+live.poolTime.slice(5)+'）':'')+'，EPS 成長中位數 '+pcs(stock.medAK)+'。缺資料個股已從本次計算排除，不會拖住其餘分析。':'估值不可用：'+stockPoolIssueText(stock)+'；缺少必要數值時才無法計算。';
+    else if(member.id==='buffett')text=stockPriceUsable(stock)?focusText+(focusHasMissing?'；缺資料者不作本次價位判斷，其餘個股照常分析。':(live&&live.poolLive&&focusStocks.every(function(item){return !!item.liveTime;})?'為'+liveWord+'報價（'+live.poolTime.slice(5)+'，鉅亨網）':'的收盤價已更新至 '+priceAsOf)+'；估值仍依財報／EPS資料日判讀。'):'股票池股價資料不可用，不以它建議進出。';
     else text='規則先於敘事：'+totalText+'；台股為'+metaShort(indexMeta)+'。資料來源時間不同時，只提示限制，不延伸成即時結論。';
     return Object.assign({},member,{today:text});
   });
@@ -624,20 +642,113 @@ function entryConditions(L,meta,stock){
   return {items:items,total:items.length,met:items.filter(function(i){return i.met===true;}).length,unknown:items.filter(function(i){return i.met===null;}).length};
 }
 // ENTRY-END
+// INTRADAY-BEGIN 盤中暫估（2026-11-30 Brook 拍板：不建每日排程，改成按「立即更新」時抓當下報價）。
+// 來源：鉅亨網報價介面，一次請求帶 59 檔＋加權指數（非官方、無服務保證；不經 FinMind、不逐檔請求）。
+// 只把「當下價格」餵進原本的算法，不改四條件門檻與溫度計公式；融資盤中沒有，一律沿用最新日資料並標日期。
+const INTRADAY_RULES=Object.freeze({maxJump:0.30,minQuotes:50,closeMinute:13*60+30});
+function intradayUrl(codes){return 'https://ws.api.cnyes.com/ws/api/v1/quote/quotes/'+codes.map(function(c){return 'TWS:'+c+':STOCK';}).concat(['TWS:TSE01:INDEX']).join(',');}
+// 欄位：200010＝代號、6＝成交價、21＝昨收、200007＝報價時間（秒）。少於 50 檔或沒有指數就整包不用。
+function parseIntradayQuotes(payload,codes,nowMs){
+  const rows=payload&&payload.statusCode===200&&Array.isArray(payload.data)?payload.data:null;
+  if(!rows)return null;
+  // 報價時間必須落在「現在往前 10 天～往後 1 天」內；來源若改了時間單位，寧可整筆不用也不顯示怪日期。
+  const now=hasNum(nowMs)?nowMs:Date.now(),minTs=(now-10*86400000)/1000,maxTs=(now+86400000)/1000;
+  const want={};codes.forEach(function(c){want[c]=true;});
+  const stocks={};let index=null,count=0;
+  rows.forEach(function(r){
+    if(!r)return;
+    const code=String(r['200010']||''),price=numberOrNull(r['6']),prev=numberOrNull(r['21']),ts=numberOrNull(r['200007']);
+    if(!hasNum(price)||price<=0||!hasNum(ts)||ts<minTs||ts>maxTs)return;
+    const q={price:price,prev:hasNum(prev)&&prev>0?prev:null,date:taipeiDate(ts*1000),time:taipeiTimestamp(ts*1000)};
+    if(code==='TSE01'){if(q.prev)index=q;}
+    else if(want[code]&&!stocks[code]){stocks[code]=q;count++;}
+  });
+  return index&&count>=INTRADAY_RULES.minQuotes?{index:index,stocks:stocks,count:count}:null;
+}
+function intradayPhase(quoteDate,nowMs){
+  const now=taipeiTimestamp(nowMs),minutes=Number(now.slice(11,13))*60+Number(now.slice(14,16));
+  return quoteDate===now.slice(0,10)&&minutes<INTRADAY_RULES.closeMinute?'盤中':'收盤';
+}
+// 指數：FinMind 的報酬指數只有日資料。今天的值＝最新一筆報酬指數 ×（加權指數現價 ÷ 加權指數昨收）。
+// 只在報價日剛好是日資料的下一個交易日時才估；中間還隔著交易日就不估，避免漏掉一天的漲跌。
+function intradayIndexSeries(idx,live,tradingDates){
+  if(!Array.isArray(idx)||!idx.length||!live||!live.index)return null;
+  const last=idx[idx.length-1],q=live.index;
+  if(!validDate(last.date)||!(q.date>last.date))return null;
+  const calendar=Array.isArray(tradingDates)&&tradingDates.length&&tradingDates[0]<=last.date&&tradingDates[tradingDates.length-1]>=q.date?tradingDates:null;
+  const between=calendar?calendar.filter(function(d){return d>last.date&&d<q.date;}).length:weekdayTradingDaysSince(last.date,q.date)-1;
+  if(between!==0)return null;
+  return idx.concat([{date:q.date,price:last.price*(q.price/q.prev),estimated:true}]);
+}
+// 股票池：每檔用最新報價重算殖利率與便宜度（算式同 scripts/update-stock-pool.mjs 的 yieldFields）。
+// 報價日沒有比快照新就照舊；與快照價相差超過 30%（可能是分割／減資）就沿用快照那一列並列名。
+function intradayPoolRows(rows,live){
+  if(!Array.isArray(rows)||!live||!live.stocks)return null;
+  const kept=[];let used=0,latest='';
+  const out=rows.map(function(row){
+    const q=row?live.stocks[String(row.code||'')]:null,base=row?numberOrNull(row.J):null;
+    if(!q||!validDate(row.Jdate)||!(q.date>row.Jdate))return row;
+    if(!hasNum(base)||base<=0||Math.abs(q.price/base-1)>INTRADAY_RULES.maxJump){kept.push(row.name||String(row.code));return row;}
+    const div=numberOrNull(row.div1),divEarn=numberOrNull(row.divEarn1),avg=numberOrNull(row.avgYld5);
+    used++;if(q.time>latest)latest=q.time;
+    return Object.assign({},row,{J:q.price,Jdate:q.date,liveTime:q.time,
+      divYldEarn:hasNum(divEarn)?+(divEarn/q.price).toFixed(4):null,
+      divYldAll:hasNum(div)?+(div/q.price).toFixed(4):null,
+      cheap:hasNum(div)&&hasNum(avg)&&avg>0?+((div/q.price)/avg).toFixed(3):null});
+  });
+  return used?{rows:out,used:used,kept:kept,time:latest}:null;
+}
+// 橘色標籤只掛在「數字還會變」的時候：盤中任何暫時值；收盤後只有指數還在估算（官方日資料未到）時。
+function intradayState(live,idxLive,livePool,nowMs){
+  if(!live||(!idxLive&&!livePool))return null;
+  const phase=intradayPhase(live.index.date,nowMs),indexEstimated=!!idxLive,poolLive=!!livePool;
+  return {phase:phase,date:live.index.date,indexEstimated:indexEstimated,indexTime:live.index.time,indexChg:live.index.price/live.index.prev-1,
+    poolLive:poolLive,poolTime:poolLive?livePool.time:null,used:poolLive?livePool.used:0,kept:poolLive?livePool.kept:[],
+    badge:phase==='盤中'?'盤中暫估':(indexEstimated?'收盤暫估':null)};
+}
+// 每一項標出它用的是哪一天、哪一種資料；融資永遠是日資料。
+function entryWithLive(E,live,meta,stock,today){
+  const idxAsOf=meta&&meta.index&&meta.index.asOf,marAsOf=meta&&meta.margin&&meta.margin.asOf,poolAsOf=stock&&stock.priceMeta&&stock.priceMeta.asOf;
+  const word=live?live.phase:'';
+  const tags=[
+    live&&live.indexEstimated?word+'估算 · 報價 '+live.indexTime.slice(5)+'（官方日資料截至 '+(idxAsOf||'未知')+'）':(idxAsOf?'資料截至 '+idxAsOf:''),
+    live&&(live.indexEstimated||live.phase==='盤中')?word+'估算 · 融資那一腿沿用 '+(marAsOf||'最新日資料'):(live&&live.poolLive?'指數、融資為日資料；股票池用收盤報價（鉅亨網）':(idxAsOf?'依收盤後資料':'')),
+    live&&live.poolLive?(live.phase==='盤中'?'盤中暫時值':'收盤報價')+' · '+live.poolTime.slice(5)+'（'+live.used+' 檔，鉅亨網；股利資料截至 '+((stock&&stock.dividendsAsOf)||poolAsOf||'未知')+'）':(poolAsOf?'股價資料截至 '+poolAsOf:''),
+    marAsOf?'資料截至 '+marAsOf+(live&&live.date>marAsOf?'（'+live.date.slice(5)+' 的融資約當晚 21 點後公布）':(!live&&validDate(today)&&today>marAsOf&&weekdayTradingDaysSince(marAsOf,today)>0&&[0,6].indexOf(new Date(today+'T00:00:00Z').getUTCDay())<0?'（今天若有開盤，融資約當晚 21 點後公布）':'')):''
+  ];
+  return Object.assign({},E,{badge:live&&live.badge||null,items:E.items.map(function(item,i){return Object.assign({},item,{tag:tags[i]||''});})});
+}
+function liveHeadline(live,meta){
+  if(!live||!live.badge)return '';
+  const what=[live.indexEstimated?'指數':null,live.poolLive?'股票池':null].filter(Boolean).join('與');
+  const marAsOf=meta&&meta.margin&&meta.margin.asOf;
+  return '【'+live.badge+'】'+what+'用的是當下報價'+(marAsOf&&live.date>marAsOf?'，融資沿用 '+marAsOf:'')+'；收盤後以官方資料為準。';
+}
+function liveSummary(live,meta){
+  if(!live)return '';
+  const parts=[];
+  if(live.indexEstimated)parts.push('指數為'+live.phase+'估算（加權指數今日 '+pcs(live.indexChg)+'，報價 '+live.indexTime.slice(5)+'）');
+  if(live.poolLive)parts.push('股票池用'+live.phase+'報價（'+live.poolTime.slice(5)+'，'+live.used+' 檔）');
+  const marAsOf=meta&&meta.margin&&meta.margin.asOf;
+  if(marAsOf)parts.push('融資資料截至 '+marAsOf);
+  return parts.join('；')+(live.badge?'。報價來源鉅亨網（非官方），收盤後以官方資料為準。':'。報價來源鉅亨網（非官方），其餘為收盤後日資料。');
+}
+// INTRADAY-END
 function buildMerged(L,meta,stock,us){
+  const live=meta.live||null;
   const indexReady=meta.index.state!=='unavailable'&&hasNum(L.idx),marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marPeak),fxReady=meta.fx.state!=='unavailable'&&hasNum(L.fx),cryptoReady=meta.crypto.state!=='unavailable'&&hasNum(L.btc)&&hasNum(L.eth);
   const indexMeta=displayMeta(meta.index,STATIC_META.taiwan),marginMeta=displayMeta(meta.margin,STATIC_META.margin),fxMeta=displayMeta(meta.fx,STATIC_META.fx);
   const stockItems=indexReady?[
-    makeTile('加權報酬指數',fmt(L.idx,0),pcs(L.d1),L.d1>=0?'ok':(L.d1<-0.03?'bad':'warn')),
+    makeTile('加權報酬指數',fmt(L.idx,0),pcs(L.d1)+(live&&live.indexEstimated?' · '+live.phase+'估算':''),L.d1>=0?'ok':(L.d1<-0.03?'bad':'warn')),
     makeTile('距 52 週高點',pcs(L.distHigh),'',L.distHigh>-0.05?'ok':(L.distHigh>-0.15?'warn':'bad')),
     makeTile('vs 60 日線',pcs(L.vs60),'',L.vs60>=0?'ok':'warn'),
     makeTile('vs 200 日線',pcs(L.dev),'乖離',lightMinus(0.1,0.2,L.dev))
   ]:[
     fallbackTile('台股','加權報酬指數'),fallbackTile('台股','距 52 週高點'),fallbackTile('台股','vs 60 日線'),fallbackTile('台股','vs 200 日線')
   ];
-  stockItems.push(hasNum(L.total)?makeTile('市場溫度',L.total+' / 100',joinSub(L.zone+'；評分表 v2'),L.total>=75?'bad':(L.total>=50?'warn':'ok')):makeTile('市場溫度','—','資料不足，未計算正式溫度：'+temperatureReason(meta,stock),'warn'));
-  stockItems.push(indexReady&&L.trendTxt?makeTile('趨勢燈',L.trendTxt,'依台股指數日資料',L.trend==='intact'?'ok':(L.trend==='weak'?'warn':'bad')):makeTile('趨勢燈','—','台股指數暫無可計算資料','warn'));
-  const stockGroup={name:'台股與溫度計',items:stockItems,note:'台股指數：'+metaShort(indexMeta)};
+  stockItems.push(hasNum(L.total)?makeTile('市場溫度',L.total+' / 100',joinSub(L.zone+'；評分表 v2',live&&live.badge?live.badge:null),L.total>=75?'bad':(L.total>=50?'warn':'ok')):makeTile('市場溫度','—','資料不足，未計算正式溫度：'+temperatureReason(meta,stock),'warn'));
+  stockItems.push(indexReady&&L.trendTxt?makeTile('趨勢燈',L.trendTxt,live&&live.indexEstimated?live.phase+'估算（報價 '+live.indexTime.slice(5)+'）':'依台股指數日資料',L.trend==='intact'?'ok':(L.trend==='weak'?'warn':'bad')):makeTile('趨勢燈','—','台股指數暫無可計算資料','warn'));
+  const stockGroup={name:'台股與溫度計',items:stockItems,note:'台股指數：'+metaShort(indexMeta)+(live&&live.indexEstimated?'；'+live.date+' 的值為估算：最新報酬指數 ×（1'+pcs(live.indexChg)+'，加權指數漲跌幅），報價 '+live.indexTime.slice(5)+'，來源鉅亨網（非官方）':'')};
   const moneyItems=[];
   if(marginReady){
     if(hasNum(L.marMoneyPeak))moneyItems.push(makeTile('融資金額（距峰值）',pcs(L.marMoneyPeak),(L.marMoneyPeak<=ENTRY_RULES.marginPeakMax?'投降訊號達標':'投降 −30% 未達')+'；張數 '+pcs(L.marPeak),L.marMoneyPeak<=ENTRY_RULES.marginPeakMax?'ok':'warn'));
@@ -673,20 +784,22 @@ function buildMerged(L,meta,stock,us){
   const poolGroup=cloneGroup(snapGroup('股票池'),'你的股票池（59 檔；股價日更、財報季更）');
   const cheapNames=(stock.cheapStocks||[]).map(function(row){return row.name;});
   poolGroup.items=[
-    makeTile('便宜度中位數',hasNum(stock.medCheap)?stock.medCheap.toFixed(2):'—','常態=1；僅計入本次有效資料',hasNum(stock.medCheap)&&stock.medCheap>=1?'ok':'bad'),
+    makeTile('便宜度中位數',hasNum(stock.medCheap)?stock.medCheap.toFixed(2):'—','常態=1；僅計入本次有效資料'+(live&&live.poolLive?'；'+(live.phase==='盤中'?'盤中暫時值':'收盤報價')+' '+live.poolTime.slice(5):''),hasNum(stock.medCheap)&&stock.medCheap>=1?'ok':'bad'),
     makeTile('殖利率中位數',hasNum(stock.yieldMedian)?(stock.yieldMedian*100).toFixed(2)+'%':'—','排除零股利與本次缺價',hasNum(stock.yieldMedian)&&stock.yieldMedian>=0.05?'ok':'warn'),
     makeTile('進入便宜區檔數',cheapNames.length+' / '+((stock.priceCoverage||'0/0').split('/')[0]),cheapNames.length?cheapNames.join('、'):'本次無',cheapNames.length?'warn':'bad')
   ];
-  poolGroup.note=stockPoolMetaText(stock)+'；'+(stockValuationUsable(stock)&&hasNum(stock.medCheap)&&hasNum(stock.medAK)?'可納入正式估值':'不納入溫度／預測判定：'+stockPoolIssueText(stock));
+  poolGroup.note=stockPoolMetaText(stock)+(live&&live.poolLive?'；本次便宜度改用鉅亨網'+live.phase+'報價重算（'+live.poolTime.slice(5)+'，'+live.used+' 檔；非官方）'+(live.kept.length?'，'+live.kept.length+' 檔與快照相差超過 30% 沿用快照：'+live.kept.join('、'):''):'')+'；'+(stockValuationUsable(stock)&&hasNum(stock.medCheap)&&hasNum(stock.medAK)?'可納入正式估值':'不納入溫度／預測判定：'+stockPoolIssueText(stock));
   const fallbackScore=snapshotTemperature();
   const summaryScore=hasNum(L.total)?L.total:(fallbackScore&&fallbackScore.score);
   const summaryZone=hasNum(L.total)?L.zone:(fallbackScore&&fallbackScore.zone);
-  const summaryMeta=hasNum(L.total)?'依各來源資料截至日計算，非盤中即時報價；詳細來源見各區塊下方附註。':fallbackScore?'資料截至 '+BRIEF.date+' · 最後完整晨報快照，詳細來源見各區塊下方附註。':'';
-  const headline=hasNum(L.total)?'市場溫度 '+L.total+'／100（'+L.zone+'）。依各來源資料截至日判讀，非盤中即時報價。':fallbackScore?'尚未以本次讀取資料重算；以下保留最後完整快照的市場溫度（'+summaryZone+'）。':'本頁未計算正式總溫度：'+temperatureReason(meta,stock)+'。';
-  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),entry:entryConditions(L,meta,stock),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
+  const summaryMeta=hasNum(L.total)?(live?liveSummary(live,meta)+'詳細來源見各區塊下方附註。':'依各來源資料截至日計算，非盤中即時報價；詳細來源見各區塊下方附註。'):fallbackScore?'資料截至 '+BRIEF.date+' · 最後完整晨報快照，詳細來源見各區塊下方附註。':'';
+  const headline=hasNum(L.total)?'市場溫度 '+L.total+'／100（'+L.zone+'）。'+(live&&live.badge?liveHeadline(live,meta):'依各來源資料截至日判讀，非盤中即時報價。'):fallbackScore?'尚未以本次讀取資料重算；以下保留最後完整快照的市場溫度（'+summaryZone+'）。':'本頁未計算正式總溫度：'+temperatureReason(meta,stock)+'。';
+  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),entry:entryWithLive(entryConditions(L,meta,stock),live,meta,stock,taipeiDate()),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
 }
-function statusText(){
-  return '各區塊附註列出資料來源與截至日；卡片數值依可用快照計算，非盤中即時報價。';
+function statusText(live,quotesMeta){
+  if(live)return '各區塊附註列出資料來源與截至日。'+liveSummary(live,null);
+  if(quotesMeta&&quotesMeta.state==='unavailable')return '各區塊附註列出資料來源與截至日。盤中報價（鉅亨網）這次讀不到（'+errorText(quotesMeta.errorType)+'），以下全是收盤後資料。';
+  return '各區塊附註列出資料來源與截至日；本次沒有比日資料更新的報價，卡片數值依收盤後資料計算。';
 }
 function startDate(days){return taipeiDate(Date.now()-days*86400000);}
 function initialMeta(source){return unavailableMeta(source,null,null);}
@@ -707,14 +820,21 @@ async function refreshLive(){
     fm('USStockPrice','^GSPC',startDate(14),normalizeUS),
     fm('USStockPrice','^IXIC',startDate(14),normalizeUS),
     fm('USStockPrice','^SOX',startDate(14),normalizeUS),
-    fm('USStockPrice','^VIX',startDate(14),normalizeUS)
+    fm('USStockPrice','^VIX',startDate(14),normalizeUS),
+    // 盤中報價：鉅亨網一次請求帶 59 檔＋加權指數（不是逐檔、也不經 FinMind）。讀不到就照舊只用日資料。
+    cnyesQuotes()
   ]);
   const meta={index:result[0].meta,margin:result[1].meta,fx:result[2].meta,crypto:result[3].meta};
-  const stock=stockPoolInfo(result[4]);
+  const quotes=result[9].data;
+  const tradingDates=result[4]&&Array.isArray(result[4].data)?result[4].data.map(function(row){return row.date;}):null;
+  const livePool=quotes&&CANONICAL_STOCK_POOL?intradayPoolRows(CANONICAL_STOCK_POOL.stocks,quotes):null;
+  const idxLive=quotes?intradayIndexSeries(result[0].data,quotes,tradingDates):null;
+  meta.live=intradayState(quotes,idxLive,livePool,Date.now());
+  const stock=stockPoolInfo(result[4],livePool);
   const us={spx:usQuote(result[5]),ndq:usQuote(result[6]),sox:usQuote(result[7]),vix:usQuote(result[8])};
-  const L=computeMarket(result[0].data,result[1].data,result[2].data,result[3].data,stock,meta);
+  const L=computeMarket(idxLive||result[0].data,result[1].data,result[2].data,result[3].data,stock,meta);
   renderAll(buildMerged(L,meta,stock,us));
-  st.textContent=statusText()+' 最後更新：'+taipeiTimestamp()+'（台北時間）';
+  st.textContent=statusText(meta.live,result[9].meta)+' 最後更新：'+taipeiTimestamp()+'（台北時間）';
   }finally{
   if(btn){btn.disabled=false;btn.textContent='🔄 立即更新';}
   }
@@ -730,7 +850,7 @@ async function loadCanonicalStockSnapshot(){
     const codes=Array.isArray(s.stocks)?s.stocks.map(function(row){return String(row&&row.code||'');}):[];
     const expected=new Set(POOL_CODES),actual=new Set(codes);
     if(s.schemaVersion!==1||codes.length!==POOL_SIZE||actual.size!==POOL_SIZE||codes.some(function(code){return !expected.has(code);}))throw new Error('schema or fixed stock universe');
-    CANONICAL_STOCK_POOL={price:s.price||{},fundamentals:s.fundamentals||{},stocks:s.stocks};
+    CANONICAL_STOCK_POOL={price:s.price||{},fundamentals:s.fundamentals||{},dividends:s.dividends||{},stocks:s.stocks};
     STOCK_POOL=stockPoolInfo();
     renderAll(buildMerged(computeMarket(null,null,null,null,STOCK_POOL,INITIAL_META),INITIAL_META,STOCK_POOL));
   }catch(e){/* Safe fallback: keep the embedded morning snapshot. */}
