@@ -46,6 +46,20 @@ h2{font-size:14px;letter-spacing:1.5px;color:var(--sub);margin:30px 0 12px;text-
 .mem .accy{font-size:11.5px;margin-top:3px;font-variant-numeric:tabular-nums}
 .mem .accy b{font-size:13px}
 .mem .say{font-size:13px;line-height:1.6;margin-top:7px;border-top:1px dashed var(--line);padding-top:7px}
+.entry{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+.entry-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.entry-count{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.entry-verdict{font-size:12.5px;color:var(--sub)}
+.entry-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0 12px}
+.entry-seg{height:10px;border-radius:5px;background:var(--line)}
+.entry-seg.met{background:var(--ok)}
+.entry-seg.na{background:repeating-linear-gradient(45deg,var(--line),var(--line) 4px,transparent 4px,transparent 8px)}
+.entry-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.entry-row{border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.55}
+.entry-row .t{font-weight:700;display:flex;gap:6px;align-items:center}
+.entry-row .n{margin-top:3px;font-variant-numeric:tabular-nums}
+.entry-row .g{color:var(--sub);font-size:11.5px}
+.entry-note{margin-top:10px;font-size:11.5px;color:var(--sub);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
 .outlook{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .sc{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
 .sc h3{margin:0 0 6px;font-size:13.5px;display:flex;align-items:center;gap:8px}
@@ -88,6 +102,9 @@ footer{margin-top:36px;font-size:11.5px;color:var(--sub);line-height:1.7;border-
 </div>
 
 <div id="alerts"></div>
+
+<h2>進場四條件 · 落底訊號（不預測底部）</h2>
+<div id="entry"></div>
 
 <h2>觀測燈板</h2>
 <div id="tiles"></div>
@@ -151,6 +168,14 @@ function renderAll(D){
   document.getElementById('headmeta').textContent=D.summaryMeta||'';
   const alertsEl=document.getElementById('alerts');
   alertsEl.innerHTML=(D.alerts&&D.alerts.length)?'<div class="alerts">'+D.alerts.map(a=>`<div class="alert ${a.level==='warn'?'warn':''}">${a.level==='warn'?'🟡':'🔴'} ${a.txt}</div>`).join('')+'</div>':'';
+  const entryEl=document.getElementById('entry'),E=D.entry;
+  if(entryEl)entryEl.innerHTML=E?`<div class="entry">
+    <div class="entry-head"><span class="entry-count">已達 ${E.met} / ${E.total}</span><span class="entry-verdict">${E.unknown?`${E.unknown} 項資料讀取中或不足，暫不列入。`:''}${E.met===E.total?'四項齊備：協議上可以開始分批。':'尚未齊備：協議上續備現金、不猜底。'}</span></div>
+    <div class="entry-bar">${E.items.map(i=>`<div class="entry-seg ${i.met===true?'met':i.met===null?'na':''}" title="${i.label}"></div>`).join('')}</div>
+    <div class="entry-rows">${E.items.map(i=>`<div class="entry-row"><div class="t"><span class="dot ${i.met===true?'ok':i.met===null?'warn':'bad'}"></span>${i.label}</div>
+      <div class="n">現在 <b>${i.now??'—'}</b> · 門檻 ${i.target}</div>
+      <div class="g">${i.met===true?'已達標':i.met===null?'資料讀取中或不足':i.gap}</div></div>`).join('')}</div>
+    <div class="entry-note">這四項是「落底訊號」：只回報看得到的事實到了沒，不預測會跌到哪裡。四項齊備才開始分批，是智囊團協議的進場規則，不是買賣建議。數值隨本頁即時資料更新。</div></div>`:'';
   document.getElementById('tiles').innerHTML=D.groups.map(g=>`<section class="metric-section"><h2 style="margin-top:18px">${g.name}</h2><div class="grid">`+
     g.items.map(t=>`<div class="tile ${t.light==='bad'?'bad':''}">
       <div class="k"><span class="dot ${t.light}"></span>${t.label}</div>
@@ -561,6 +586,30 @@ function snapshotTemperature(){
   const score=item&&numberOrNull(item.value);
   return hasNum(score)?{score:score,zone:(item.sub||'').split('；')[0]}:null;
 }
+// ENTRY-BEGIN 進場四條件：只回報「可觀察的落底訊號到了沒」，不預測底部。門檻出自智囊團協議(2026-07-17 崩盤圓桌)。
+const ENTRY_RULES=Object.freeze({tempMax:50,cheapMin:0.8,marginPeakMax:-0.20});
+function entryConditions(L,meta,stock){
+  const indexReady=meta.index.state!=='unavailable'&&!!L.trend;
+  const marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marPeak);
+  const cheapReady=stockValuationUsable(stock)&&hasNum(stock.medCheap);
+  const tempReady=hasNum(L.total);
+  const trendMet=indexReady?L.trend==='intact':null;
+  const tempMet=tempReady?L.total<ENTRY_RULES.tempMax:null;
+  const cheapMet=cheapReady?stock.medCheap>=ENTRY_RULES.cheapMin:null;
+  const marginMet=marginReady?L.marPeak<=ENTRY_RULES.marginPeakMax:null;
+  const items=[
+    {label:'趨勢燈回到「完好」',now:indexReady?L.trendTxt:null,target:'完好',met:trendMet,
+      gap:trendMet===false?(L.trend==='broken'?'指數仍低於 200 日線 '+Math.abs(L.dev*100).toFixed(1)+'%，要先站回':'對 60 日線 '+pcs(L.vs60)+'、距高點 '+pcs(L.distHigh)+'；要站上 60 日線且距高點 8% 內'):''},
+    {label:'市場溫度低於 '+ENTRY_RULES.tempMax,now:tempReady?L.total+' / 100':null,target:'低於 '+ENTRY_RULES.tempMax,met:tempMet,
+      gap:tempMet===false?'還高 '+(L.total-ENTRY_RULES.tempMax).toFixed(1)+' 度':''},
+    {label:'股票池便宜度中位數 ≥ '+ENTRY_RULES.cheapMin,now:cheapReady?stock.medCheap.toFixed(2):null,target:'≥ '+ENTRY_RULES.cheapMin,met:cheapMet,
+      gap:cheapMet===false?'還差 '+(ENTRY_RULES.cheapMin-stock.medCheap).toFixed(2):''},
+    {label:'融資自峰值回落 20% 以上',now:marginReady?pcs(L.marPeak):null,target:'≤ '+pcs(ENTRY_RULES.marginPeakMax),met:marginMet,
+      gap:marginMet===false?'還差 '+((L.marPeak-ENTRY_RULES.marginPeakMax)*100).toFixed(1)+' 個百分點':''}
+  ];
+  return {items:items,total:items.length,met:items.filter(function(i){return i.met===true;}).length,unknown:items.filter(function(i){return i.met===null;}).length};
+}
+// ENTRY-END
 function buildMerged(L,meta,stock,us){
   const indexReady=meta.index.state!=='unavailable'&&hasNum(L.idx),marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marPeak),fxReady=meta.fx.state!=='unavailable'&&hasNum(L.fx),cryptoReady=meta.crypto.state!=='unavailable'&&hasNum(L.btc)&&hasNum(L.eth);
   const indexMeta=displayMeta(meta.index,STATIC_META.taiwan),marginMeta=displayMeta(meta.margin,STATIC_META.margin),fxMeta=displayMeta(meta.fx,STATIC_META.fx);
@@ -619,7 +668,7 @@ function buildMerged(L,meta,stock,us){
   const summaryZone=hasNum(L.total)?L.zone:(fallbackScore&&fallbackScore.zone);
   const summaryMeta=hasNum(L.total)?'依各來源資料截至日計算，非盤中即時報價；詳細來源見各區塊下方附註。':fallbackScore?'資料截至 '+BRIEF.date+' · 最後完整晨報快照，詳細來源見各區塊下方附註。':'';
   const headline=hasNum(L.total)?'市場溫度 '+L.total+'／100（'+L.zone+'）。依各來源資料截至日判讀，非盤中即時報價。':fallbackScore?'尚未以本次讀取資料重算；以下保留最後完整快照的市場溫度（'+summaryZone+'）。':'本頁未計算正式總溫度：'+temperatureReason(meta,stock)+'。';
-  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
+  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),entry:entryConditions(L,meta,stock),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
 }
 function statusText(){
   return '各區塊附註列出資料來源與截至日；卡片數值依可用快照計算，非盤中即時報價。';

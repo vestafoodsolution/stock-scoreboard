@@ -310,6 +310,34 @@ assert.doesNotMatch(morningHtml, /status==='overdue'/);
 assert.match(morningHtml, /待結算/);
 assert.match(morningHtml, /暫無法判定命中或未中/);
 assert.match(morningHtml, /const PREDICTION_VERIFICATIONS=/);
+// 進場四條件：直接執行 morning.html 裡的判定函式（不另抄一份邏輯）
+{
+  const m = morningHtml.match(/\/\/ ENTRY-BEGIN[\s\S]*?\/\/ ENTRY-END/);
+  assert.ok(m, 'morning.html 必須有 ENTRY-BEGIN／ENTRY-END 區塊');
+  const entryConditions = new Function('hasNum', 'pcs', 'stockValuationUsable', m[0] + '\nreturn entryConditions;')(
+    (v) => typeof v === 'number' && isFinite(v),
+    (v) => (v == null ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'),
+    (stock) => !!stock && stock.usable === true,
+  );
+  const okMeta = { index: { state: 'latest' }, margin: { state: 'latest' } };
+  const none = entryConditions({ trend: 'broken', trendTxt: '破壞', dev: -0.126, vs60: -0.2, distHigh: -0.27, total: 62.3, marPeak: -0.124 }, okMeta, { usable: true, medCheap: 0.62 });
+  assert.equal(none.met, 0, '四項都沒到時應為 0/4');
+  assert.equal(none.total, 4);
+  assert.deepEqual(none.items.map((i) => i.met), [false, false, false, false]);
+  assert.match(none.items[0].gap, /200 日線 12\.6%/);
+  assert.match(none.items[1].gap, /還高 12\.3 度/);
+  assert.match(none.items[2].gap, /還差 0\.18/);
+  assert.match(none.items[3].gap, /還差 7\.6 個百分點/);
+  const all = entryConditions({ trend: 'intact', trendTxt: '完好', dev: 0.02, vs60: 0.01, distHigh: -0.05, total: 49.9, marPeak: -0.2 }, okMeta, { usable: true, medCheap: 0.8 });
+  assert.equal(all.met, 4, '剛好踩在門檻上：溫度 49.9、便宜度 0.80、融資 −20% 都算達標');
+  const edge = entryConditions({ trend: 'weak', trendTxt: '轉弱', dev: 0.01, vs60: -0.01, distHigh: -0.09, total: 50, marPeak: -0.199 }, okMeta, { usable: true, medCheap: 0.79 });
+  assert.equal(edge.met, 0, '溫度剛好 50、便宜度 0.79、融資 −19.9%、趨勢轉弱都不算達標');
+  const missing = entryConditions({ trend: null, total: null, marPeak: null }, { index: { state: 'unavailable' }, margin: { state: 'unavailable' } }, { usable: false, medCheap: 1.2 });
+  assert.equal(missing.met, 0, '資料不足不得算達標');
+  assert.equal(missing.unknown, 4, '資料不足要標成未知，不是未達');
+  assert.match(morningHtml, /<div id="entry"><\/div>/);
+  assert.match(morningHtml, /entry:entryConditions\(L,meta,stock\)/);
+}
 assert.match(morningHtml, /const PREDICTION_CALIBRATION_POLICY=/);
 assert.match(morningHtml, /p2:\{status:'hit'/);
 assert.match(morningHtml, /p5:\{status:'hit'/);
