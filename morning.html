@@ -586,8 +586,8 @@ function snapshotTemperature(){
   const score=item&&numberOrNull(item.value);
   return hasNum(score)?{score:score,zone:(item.sub||'').split('；')[0]}:null;
 }
-// ENTRY-BEGIN 進場四條件：只回報「可觀察的落底訊號到了沒」，不預測底部。門檻出自智囊團協議(2026-07-17 崩盤圓桌)。
-const ENTRY_RULES=Object.freeze({tempMax:50,cheapMin:0.8,marginPeakMax:-0.20});
+// ENTRY-BEGIN 進場四條件：只回報「可觀察的落底訊號到了沒」，不預測底部。門檻出自智囊團協議(2026-07-17 崩盤圓桌)；便宜度門檻 2026-11-30 由 0.8 改 1.0（11/20 五年均殖利率算法修正後尺度變大，1.0＝過半個股殖利率回到自己的五年常態）。
+const ENTRY_RULES=Object.freeze({tempMax:50,cheapMin:1.0,marginPeakMax:-0.20});
 function entryConditions(L,meta,stock){
   const indexReady=meta.index.state!=='unavailable'&&!!L.trend;
   const marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marPeak);
@@ -602,7 +602,7 @@ function entryConditions(L,meta,stock){
       gap:trendMet===false?(L.trend==='broken'?'指數仍低於 200 日線 '+Math.abs(L.dev*100).toFixed(1)+'%，要先站回':'對 60 日線 '+pcs(L.vs60)+'、距高點 '+pcs(L.distHigh)+'；要站上 60 日線且距高點 8% 內'):''},
     {label:'市場溫度低於 '+ENTRY_RULES.tempMax,now:tempReady?L.total+' / 100':null,target:'低於 '+ENTRY_RULES.tempMax,met:tempMet,
       gap:tempMet===false?'還高 '+(L.total-ENTRY_RULES.tempMax).toFixed(1)+' 度':''},
-    {label:'股票池便宜度中位數 ≥ '+ENTRY_RULES.cheapMin,now:cheapReady?stock.medCheap.toFixed(2):null,target:'≥ '+ENTRY_RULES.cheapMin,met:cheapMet,
+    {label:'股票池便宜度中位數 ≥ '+ENTRY_RULES.cheapMin.toFixed(1),now:cheapReady?stock.medCheap.toFixed(2):null,target:'≥ '+ENTRY_RULES.cheapMin.toFixed(1)+'（過半個股回到五年常態）',met:cheapMet,
       gap:cheapMet===false?'還差 '+(ENTRY_RULES.cheapMin-stock.medCheap).toFixed(2):''},
     {label:'融資自峰值回落 20% 以上',now:marginReady?pcs(L.marPeak):null,target:'≤ '+pcs(ENTRY_RULES.marginPeakMax),met:marginMet,
       gap:marginMet===false?'還差 '+((L.marPeak-ENTRY_RULES.marginPeakMax)*100).toFixed(1)+' 個百分點':''}
