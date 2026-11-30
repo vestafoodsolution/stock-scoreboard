@@ -399,8 +399,16 @@ function normalizeIndex(rows){
   return out.length>=252?out.sort(function(a,b){return a.date.localeCompare(b.date);}):null;
 }
 function normalizeMargin(rows){
-  const out=[];
-  rows.forEach(function(r){const balance=numberOrNull(r.TodayBalance);if(r.name==='MarginPurchase'&&validDate(r.date)&&hasNum(balance)&&balance>0)out.push({date:r.date,TodayBalance:balance});});
+  // 同一天有兩把尺：MarginPurchase＝張數（TodayBalance）、MarginPurchaseMoney＝金額（money，可缺）。
+  const byDate=new Map();
+  rows.forEach(function(r){
+    const balance=numberOrNull(r.TodayBalance);
+    if((r.name!=='MarginPurchase'&&r.name!=='MarginPurchaseMoney')||!validDate(r.date)||!hasNum(balance)||balance<=0)return;
+    const row=byDate.get(r.date)||{date:r.date,TodayBalance:null,money:null};
+    if(r.name==='MarginPurchase')row.TodayBalance=balance;else row.money=balance;
+    byDate.set(r.date,row);
+  });
+  const out=Array.from(byDate.values()).filter(function(r){return hasNum(r.TodayBalance);});
   return out.length>=2?out.sort(function(a,b){return a.date.localeCompare(b.date);}):null;
 }
 function normalizeFx(rows){
@@ -459,7 +467,7 @@ async function coinGecko(){
 
 // ===== 評分表 v2：缺任何必要資料就不產生正式總溫度 =====
 function computeMarket(idx,mar,fx,cg,stock,meta){
-  const L={idx:null,d1:null,dev:null,distHigh:null,vs60:null,idx12m:null,trend:null,trendTxt:null,marPeak:null,mar12:null,excess:null,fx:null,fx5:null,btc:null,btcC:null,eth:null,ethC:null,t_dev:null,t_lev:null,t_val:null,total:null,zone:null};
+  const L={idx:null,d1:null,dev:null,distHigh:null,vs60:null,idx12m:null,trend:null,trendTxt:null,marPeak:null,marMoneyPeak:null,mar12:null,excess:null,fx:null,fx5:null,btc:null,btcC:null,eth:null,ethC:null,t_dev:null,t_lev:null,t_val:null,total:null,zone:null};
   if(idx&&idx.length>=252){
     const px=idx.map(function(r){return r.price;}),last=px[px.length-1];
     const ma=function(n){return px.slice(-n).reduce(function(a,b){return a+b;},0)/Math.min(n,px.length);};
@@ -472,6 +480,12 @@ function computeMarket(idx,mar,fx,cg,stock,meta){
   if(mar&&mar.length>=2&&hasNum(L.idx12m)){
     const balances=mar.map(function(r){return r.TodayBalance;}),peak=Math.max.apply(null,balances),lastBalance=balances[balances.length-1];
     L.marPeak=lastBalance/peak-1;L.mar12=lastBalance/balances[0]-1;L.excess=(1+L.mar12)/(1+L.idx12m)-1;
+    // 融資金額距峰值：最新一天沒有金額就不算（不拿舊日期的金額頂替）。
+    const moneyRows=mar.filter(function(r){return hasNum(r.money);});
+    if(moneyRows.length>=2&&moneyRows[moneyRows.length-1].date===mar[mar.length-1].date){
+      const moneys=moneyRows.map(function(r){return r.money;});
+      L.marMoneyPeak=moneys[moneys.length-1]/Math.max.apply(null,moneys)-1;
+    }
     L.t_lev=Math.round(0.5*interp(L.excess,[[-0.15,0],[-0.05,30],[0,50],[0.10,80],[0.20,92],[0.35,100]])+0.5*interp(L.mar12,[[-0.2,0],[0,50],[0.3,100]]));
   }
   if(fx&&fx.length>=6){
@@ -554,7 +568,7 @@ function safeMembers(L,meta,stock){
   return BRIEF.members.map(function(member){
     let text='';
     if(member.id==='marks')text='台股指數為'+metaShort(indexMeta)+'。'+totalText+(L.trendTxt?'；趨勢燈 '+L.trendTxt+'。':'。')+'資料不足時不以舊溫度替代。';
-    else if(member.id==='kost')text='融資為'+metaShort(marginMeta)+'；美元／台幣為'+metaShort(fxMeta)+'。'+(hasNum(L.marPeak)?'融資距峰值 '+pcs(L.marPeak)+'，僅依各自資料截至日判讀。':'不對籌碼強弱作即時判斷。');
+    else if(member.id==='kost')text='融資為'+metaShort(marginMeta)+'；美元／台幣為'+metaShort(fxMeta)+'。'+(hasNum(L.marMoneyPeak)?'融資金額距峰值 '+pcs(L.marMoneyPeak)+'（張數 '+pcs(L.marPeak)+'），僅依各自資料截至日判讀。':hasNum(L.marPeak)?'融資張數距峰值 '+pcs(L.marPeak)+'，僅依各自資料截至日判讀。':'不對籌碼強弱作即時判斷。');
     else if(member.id==='lynch')text='全球指數使用'+metaShort(STATIC_META.global)+'。這是每日快照，不把它寫成盤中或最新市場判斷。';
     else if(member.id==='dalio')text='加密貨幣為'+metaShort(cryptoMeta)+'；VIX、美元與美債使用'+metaShort(STATIC_META.risk)+'。資料不是同一時間點，不下即時風險結論。';
     else if(member.id==='graham')text=stockValuationUsable(stock)&&hasNum(stock.medCheap)&&hasNum(stock.medAK)?'股票池便宜度中位數 '+stock.medCheap.toFixed(2)+'，EPS 成長中位數 '+pcs(stock.medAK)+'。缺資料個股已從本次計算排除，不會拖住其餘分析。':'估值不可用：'+stockPoolIssueText(stock)+'；缺少必要數值時才無法計算。';
@@ -586,17 +600,17 @@ function snapshotTemperature(){
   const score=item&&numberOrNull(item.value);
   return hasNum(score)?{score:score,zone:(item.sub||'').split('；')[0]}:null;
 }
-// ENTRY-BEGIN 進場四條件：只回報「可觀察的落底訊號到了沒」，不預測底部。門檻出自智囊團協議(2026-07-17 崩盤圓桌)；便宜度門檻 2026-11-30 由 0.8 改 1.0（11/20 五年均殖利率算法修正後尺度變大，1.0＝過半個股殖利率回到自己的五年常態）。
-const ENTRY_RULES=Object.freeze({tempMax:50,cheapMin:1.0,marginPeakMax:-0.20});
+// ENTRY-BEGIN 進場四條件：只回報「可觀察的落底訊號到了沒」，不預測底部。門檻出自智囊團協議(2026-07-17 崩盤圓桌)；便宜度門檻 2026-11-30 由 0.8 改 1.0（11/20 五年均殖利率算法修正後尺度變大，1.0＝過半個股殖利率回到自己的五年常態）；融資門檻 2026-11-30 由「張數 −20%」改「金額 −30%」（回測 2006 年起 7 次跌幅兩成以上的大底，融資金額距峰值全在 −30% 以下；2026-11 這次張數只到 −13% 而金額已 −33%，兩把尺不同步的原因未查證）。
+const ENTRY_RULES=Object.freeze({tempMax:50,cheapMin:1.0,marginPeakMax:-0.30});
 function entryConditions(L,meta,stock){
   const indexReady=meta.index.state!=='unavailable'&&!!L.trend;
-  const marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marPeak);
+  const marginReady=meta.margin.state!=='unavailable'&&hasNum(L.marMoneyPeak);
   const cheapReady=stockValuationUsable(stock)&&hasNum(stock.medCheap);
   const tempReady=hasNum(L.total);
   const trendMet=indexReady?L.trend==='intact':null;
   const tempMet=tempReady?L.total<ENTRY_RULES.tempMax:null;
   const cheapMet=cheapReady?stock.medCheap>=ENTRY_RULES.cheapMin:null;
-  const marginMet=marginReady?L.marPeak<=ENTRY_RULES.marginPeakMax:null;
+  const marginMet=marginReady?L.marMoneyPeak<=ENTRY_RULES.marginPeakMax:null;
   const items=[
     {label:'趨勢燈回到「完好」',now:indexReady?L.trendTxt:null,target:'完好',met:trendMet,
       gap:trendMet===false?(L.trend==='broken'?'指數仍低於 200 日線 '+Math.abs(L.dev*100).toFixed(1)+'%，要先站回':'對 60 日線 '+pcs(L.vs60)+'、距高點 '+pcs(L.distHigh)+'；要站上 60 日線且距高點 8% 內'):''},
@@ -604,8 +618,8 @@ function entryConditions(L,meta,stock){
       gap:tempMet===false?'還高 '+(L.total-ENTRY_RULES.tempMax).toFixed(1)+' 度':''},
     {label:'股票池便宜度中位數 ≥ '+ENTRY_RULES.cheapMin.toFixed(1),now:cheapReady?stock.medCheap.toFixed(2):null,target:'≥ '+ENTRY_RULES.cheapMin.toFixed(1)+'（過半個股回到五年常態）',met:cheapMet,
       gap:cheapMet===false?'還差 '+(ENTRY_RULES.cheapMin-stock.medCheap).toFixed(2):''},
-    {label:'融資自峰值回落 20% 以上',now:marginReady?pcs(L.marPeak):null,target:'≤ '+pcs(ENTRY_RULES.marginPeakMax),met:marginMet,
-      gap:marginMet===false?'還差 '+((L.marPeak-ENTRY_RULES.marginPeakMax)*100).toFixed(1)+' 個百分點':''}
+    {label:'融資金額自峰值回落 '+Math.abs(ENTRY_RULES.marginPeakMax*100).toFixed(0)+'% 以上',now:marginReady?pcs(L.marMoneyPeak):null,target:'≤ '+pcs(ENTRY_RULES.marginPeakMax)+'（看金額，不看張數）',met:marginMet,
+      gap:marginMet===false?'還差 '+((L.marMoneyPeak-ENTRY_RULES.marginPeakMax)*100).toFixed(1)+' 個百分點':''}
   ];
   return {items:items,total:items.length,met:items.filter(function(i){return i.met===true;}).length,unknown:items.filter(function(i){return i.met===null;}).length};
 }
@@ -626,7 +640,8 @@ function buildMerged(L,meta,stock,us){
   const stockGroup={name:'台股與溫度計',items:stockItems,note:'台股指數：'+metaShort(indexMeta)};
   const moneyItems=[];
   if(marginReady){
-    moneyItems.push(makeTile('融資餘額（距峰值）',pcs(L.marPeak),L.marPeak<=-0.2?'投降訊號達標':'投降 −20% 未達',L.marPeak<=-0.2?'ok':'warn'));
+    if(hasNum(L.marMoneyPeak))moneyItems.push(makeTile('融資金額（距峰值）',pcs(L.marMoneyPeak),(L.marMoneyPeak<=ENTRY_RULES.marginPeakMax?'投降訊號達標':'投降 −30% 未達')+'；張數 '+pcs(L.marPeak),L.marMoneyPeak<=ENTRY_RULES.marginPeakMax?'ok':'warn'));
+    else moneyItems.push(makeTile('融資張數（距峰值）',pcs(L.marPeak),'融資金額暫缺，無法判定投降訊號','warn'));
     moneyItems.push(makeTile('融資 12 個月增速',pcs(L.mar12),'',lightMinus(0.1,0.3,L.mar12)));
   }else{
     moneyItems.push(fallbackTile('資金面','融資餘額'),fallbackTile('資金面','融資 12 個月增速'));
