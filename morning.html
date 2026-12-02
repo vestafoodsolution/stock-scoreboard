@@ -194,16 +194,16 @@ function renderAll(D){
   const rulesEl=document.getElementById('rules3'),R=D.rules;
   if(rulesEl)rulesEl.innerHTML=(R&&R.ready)?(function(){
     const dot=function(ok){return '<span class="dot '+(ok===true?'ok':ok===null?'warn':'bad')+'"></span>';};
-    const lv=R.lv;
+    const lv=R.lv,fp=R.fmtPt;
     const r1=`<div class="rules3-row"><div class="t">${dot(R.buyOk?true:null)}規則 1 · 買個股</div>
       <div class="v"><b>${R.buyOk?'可以分批':'不動'}</b></div>
       <div class="s">${R.buyOk?'距高點已跌 20% 以上，四條件也齊備。':R.buyWhy.join('；')+'。'}</div>
       <div class="s">條件：距一年高點跌 20% 以上，且進場四條件 4 項齊備。</div></div>`;
     const r2=`<div class="rules3-row"><div class="t">${dot(null)}規則 2 · 賣核心持股</div>
       ${R.waveOn&&R.tr?`<div class="v">收復比例 <b>${(R.rec*100).toFixed(1)}%</b> · 已過第 ${R.tr.passed} / 3 批</div>
-      <div class="s">${R.tr.lines.map(function(x){return '<span style="white-space:nowrap;margin-right:10px">'+(x.t*100).toFixed(0)+'%＝指數約 '+lv(x.at)+(x.done?' ✓':'')+'</span>';}).join(' ')}</div>
+      <div class="s">${R.tr.lines.map(function(x){return '<span style="white-space:nowrap;margin-right:10px">'+(x.t*100).toFixed(0)+'%＝'+R.unit+' '+fp(x.at)+(x.done?' ✓':'')+'</span>';}).join(' ')}</div>
       <div class="s">${R.tr.next?'下一批還差 '+((R.tr.next.t-R.rec)*100).toFixed(1)+' 個百分點。':'三批門檻都已過。'}頁面不知道你已賣過哪幾批，請自己對照。</div>`:`<div class="v"><b>未啟動</b></div><div class="s">指數從一年高點尚未跌到 −20% 以下。</div>`}
-      <div class="s">條件：減碼上限 30%，收復比例 30／45／60% 各賣一批，不一次賣光。波段高 ${lv(R.hiPx)}（${R.hiDate.slice(5)}）、低 ${lv(R.loPx)}（${R.loDate.slice(5)}）。</div></div>`;
+      <div class="s">條件：減碼上限 30%，收復比例 30／45／60% 各賣一批，不一次賣光。波段高 ${fp(R.hiPx)}（${R.hiDate.slice(5)}）、低 ${fp(R.loPx)}（${R.loDate.slice(5)}）。</div></div>`;
     const r3=`<div class="rules3-row"><div class="t">${dot(true)}規則 3 · 閒錢</div>
       <div class="v"><b>預設進 0050</b></div>
       <div class="s">沒有觸發規則 1 時，閒錢不挑時間，先放 0050；個股只在規則 1 通過時加碼。</div></div>`;
@@ -215,7 +215,7 @@ function renderAll(D){
       <div class="rules3-rows">${r1}${r2}${r3}</div>
       <div class="rules3-trim ${ph[0]==='bad'?'bad':''}"><b class="${ph[0]}">調節輔助 · ${ph[1]}</b>　${ph[2]}<br>
         要調節前先寫好：回補價、回補期限（2026 年到 12/02 的盤點：賣了沒在 20 天內回補的 37 筆，抱到今天多賺 130 萬，但其中 3、4 月就 140 萬；8 月以後沒回補的部分抱到今天反而多虧約 10 萬，所以重點是 3、4 月那批，不是調節一律都要回補）。調節對象請在券商「庫存損益」挑為正的部分，這個頁面不記你的持股。</div>
-      <div class="entry-note">這三條是 2026 全年買賣盤點與減碼回補回測整理出的「建議規則」，你尚未正式採用；本區塊只把頁面現有數字套進規則，不是買賣建議，也不指定賣哪一檔、賣幾股。指數用報酬指數（含股利），盤中為估算，收盤後以官方資料為準。</div></div>`;
+      <div class="entry-note">這三條是 2026 全年買賣盤點與減碼回補回測整理出的「建議規則」，你尚未正式採用；本區塊只把頁面現有數字套進規則，不是買賣建議，也不指定賣哪一檔、賣幾股。點位以加權指數顯示（由報酬指數換算，約略值）；百分比用報酬指數算，與加權指數差不到 0.1 個百分點。盤中為估算，收盤後以官方資料為準。</div></div>`;
   })():'<div class="rules3"><div class="entry-note" style="border:0;margin:0;padding:0">指數資料讀取中或不足，暫不顯示三條規則狀態。</div></div>';
   document.getElementById('tiles').innerHTML=D.groups.map(g=>`<section class="metric-section"><h2 style="margin-top:18px">${g.name}</h2><div class="grid">`+
     g.items.map(t=>`<div class="tile ${t.light==='bad'?'bad':''}">
@@ -523,14 +523,14 @@ async function cnyesQuotes(){
 
 // ===== 評分表 v2：缺任何必要資料就不產生正式總溫度 =====
 function computeMarket(idx,mar,fx,cg,stock,meta){
-  const L={idx:null,hiPx:null,hiDate:null,loPx:null,loDate:null,waveDepth:null,recov:null,d1:null,dev:null,distHigh:null,vs60:null,idx12m:null,trend:null,trendTxt:null,marPeak:null,marMoneyPeak:null,mar12:null,excess:null,fx:null,fx5:null,btc:null,btcC:null,eth:null,ethC:null,t_dev:null,t_lev:null,t_val:null,total:null,zone:null};
+  const L={idx:null,idxDate:null,hiPx:null,hiDate:null,loPx:null,loDate:null,waveDepth:null,recov:null,d1:null,dev:null,distHigh:null,vs60:null,idx12m:null,trend:null,trendTxt:null,marPeak:null,marMoneyPeak:null,mar12:null,excess:null,fx:null,fx5:null,btc:null,btcC:null,eth:null,ethC:null,t_dev:null,t_lev:null,t_val:null,total:null,zone:null};
   if(idx&&idx.length>=252){
     const px=idx.map(function(r){return r.price;}),last=px[px.length-1];
     const ma=function(n){return px.slice(-n).reduce(function(a,b){return a+b;},0)/Math.min(n,px.length);};
     const ma60=ma(60),ma200=ma(200),hi=Math.max.apply(null,px.slice(-252));
     L.idx=last;L.d1=last/px[px.length-2]-1;L.dev=last/ma200-1;L.distHigh=last/hi-1;L.vs60=last/ma60-1;L.idx12m=last/px[px.length-252]-1;
     const hiPos=px.length-252+px.slice(-252).lastIndexOf(hi),lowPx=Math.min.apply(null,px.slice(hiPos)),lowPos=hiPos+px.slice(hiPos).indexOf(lowPx);
-    L.hiPx=hi;L.hiDate=idx[hiPos].date;L.loPx=lowPx;L.loDate=idx[lowPos].date;L.waveDepth=lowPx/hi-1;L.recov=hi>lowPx?(last-lowPx)/(hi-lowPx):null;
+    L.idxDate=idx[idx.length-1].date;L.hiPx=hi;L.hiDate=idx[hiPos].date;L.loPx=lowPx;L.loDate=idx[lowPos].date;L.waveDepth=lowPx/hi-1;L.recov=hi>lowPx?(last-lowPx)/(hi-lowPx):null;
     L.trend=last<ma200?'broken':((last<ma60||L.distHigh<-0.08)?'weak':'intact');
     L.trendTxt={intact:'完好',weak:'轉弱',broken:'破壞'}[L.trend];
     L.t_dev=Math.round(interp(L.dev,[[-0.20,0],[-0.10,20],[0,50],[0.10,75],[0.20,88],[0.35,96],[0.50,100]]));
@@ -687,16 +687,21 @@ function entryConditions(L,meta,stock){
 // 門檻出處：2026 全年買賣盤點與減碼回補回測。規則 1：距一年高點跌 20% 以上＋四條件齊備才動個股資金；規則 2：核心持股減碼上限 30%，收復比例 30/45/60% 分三批；規則 3：閒錢預設 0050。
 // 調節輔助：階段用本頁自己的規則分（波段跌幅 ≤ −20% 且收復比例 > 5% 算反彈中；5% 是人為設定，不是回測算出）。文字裡的筆數是 2026 年 3～12 月「賣出後 20 天內有回補」的 42 筆，依同一規則分類的結果，只有單一波段，僅作提醒。
 const RULES3=Object.freeze({dropMin:-0.20,tranches:[0.30,0.45,0.60],maxTrim:0.30,waveDepth:-0.20,reboundMin:0.05});
-function ruleStatus(L,E){
+function ruleStatus(L,E,live){
   const ready=hasNum(L.idx)&&hasNum(L.hiPx)&&hasNum(L.loPx)&&hasNum(L.distHigh);
   if(!ready)return {ready:false};
+  // 點位顯示：Brook 2026-12-02 要求討論一律用加權指數。頁面的高低點與 200 日線是報酬指數，這裡用「加權指數現價 ÷ 報酬指數現值」換算成加權指數點位（比值幾乎不變，誤差約 0.01%），四捨五入到 10 點並標「約」。
+  // 換算只在加權指數報價日不早於報酬指數資料日時成立；否則退回報酬指數點位並標明。百分比（距高點、收復比例）兩種指數相差不到 0.1 個百分點，不換算。
+  const f=live&&hasNum(live.indexPx)&&hasNum(L.idx)&&L.idx>0&&validDate(L.idxDate)&&validDate(live.date)&&live.date>=L.idxDate?live.indexPx/L.idx:null;
+  const unit=f?'加權指數':'報酬指數';
   const lv=function(v){return Math.round(v).toLocaleString('zh-TW');};
+  const fmtPt=function(v){return f?'約 '+lv(Math.round(v*f/10)*10):lv(v);};
   const entryOk=E&&E.unknown===0&&E.met===E.total;
   const dist=Math.round(L.distHigh*1e6)/1e6,depth=Math.round(L.waveDepth*1e6)/1e6;
   const buyOk=dist<=RULES3.dropMin&&entryOk;
   const dropLine=L.hiPx*(1+RULES3.dropMin);
   const buyWhy=[];
-  if(dist>RULES3.dropMin)buyWhy.push('距高點 '+pcs(L.distHigh)+'，要跌到 −20%（報酬指數約 '+lv(dropLine)+'，還差 '+((L.distHigh-RULES3.dropMin)*100).toFixed(1)+' 個百分點）');
+  if(dist>RULES3.dropMin)buyWhy.push('距高點 '+pcs(L.distHigh)+'，要跌到 −20%（'+unit+' '+fmtPt(dropLine)+'，還差 '+((L.distHigh-RULES3.dropMin)*100).toFixed(1)+' 個百分點）');
   if(!entryOk)buyWhy.push('進場四條件達 '+(E?E.met:'—')+' / '+(E?E.total:4)+'，要 4 項齊備'+(E&&E.unknown?'（另有 '+E.unknown+' 項資料不足）':''));
   const waveOn=depth<=RULES3.waveDepth;
   const rec=L.recov;
@@ -708,10 +713,10 @@ function ruleStatus(L,E){
   }
   const phase=!waveOn?'high':((hasNum(rec)&&rec>RULES3.reboundMin)?'rebound':'falling');
   const topBuy=buyOk?'個股資金可以分批':'不動個股資金';
-  const topSell=!waveOn?'核心持股不啟動減碼（尚無 20% 以上的修正）':(!tr?'收復比例暫無資料':(tr.next?(tr.passed?'賣出已過第 '+tr.passed+' 批門檻，下一批在報酬指數約 '+lv(tr.next.at):'賣出第 1 批門檻在報酬指數約 '+lv(tr.next.at)+'，還沒到'):'三批賣出門檻都已過'));
+  const topSell=!waveOn?'核心持股不啟動減碼（尚無 20% 以上的修正）':(!tr?'收復比例暫無資料':(tr.next?(tr.passed?'賣出已過第 '+tr.passed+' 批門檻，下一批在'+unit+' '+fmtPt(tr.next.at):'賣出第 1 批門檻在'+unit+' '+fmtPt(tr.next.at)+'，還沒到'):'三批賣出門檻都已過'));
   return {ready:true,buyOk:buyOk,buyWhy:buyWhy,dropLine:dropLine,waveOn:waveOn,rec:rec,tr:tr,phase:phase,
     top:'依建議規則，今天：'+topBuy+'；'+topSell+'；閒錢預設進 0050。',
-    hiDate:L.hiDate,loDate:L.loDate,hiPx:L.hiPx,loPx:L.loPx,distHigh:L.distHigh,waveDepth:L.waveDepth,lv:lv};
+    hiDate:L.hiDate,loDate:L.loDate,hiPx:L.hiPx,loPx:L.loPx,distHigh:L.distHigh,waveDepth:L.waveDepth,lv:lv,fmtPt:fmtPt,unit:unit};
 }
 // RULES3-END
 // INTRADAY-BEGIN 盤中暫估（2026-11-30 Brook 拍板：不建每日排程，改成按「立即更新」時抓當下報價）。
@@ -774,7 +779,7 @@ function intradayPoolRows(rows,live){
 function intradayState(live,idxLive,livePool,nowMs){
   if(!live||(!idxLive&&!livePool))return null;
   const phase=intradayPhase(live.index.date,nowMs),indexEstimated=!!idxLive,poolLive=!!livePool;
-  return {phase:phase,date:live.index.date,indexEstimated:indexEstimated,indexTime:live.index.time,indexChg:live.index.price/live.index.prev-1,
+  return {phase:phase,date:live.index.date,indexEstimated:indexEstimated,indexTime:live.index.time,indexChg:live.index.price/live.index.prev-1,indexPx:live.index.price,
     poolLive:poolLive,poolTime:poolLive?livePool.time:null,used:poolLive?livePool.used:0,kept:poolLive?livePool.kept:[],
     badge:phase==='盤中'?'盤中暫估':(indexEstimated?'收盤暫估':null)};
 }
@@ -866,7 +871,7 @@ function buildMerged(L,meta,stock,us){
   const summaryZone=hasNum(L.total)?L.zone:(fallbackScore&&fallbackScore.zone);
   const summaryMeta=hasNum(L.total)?(live?liveSummary(live,meta)+'詳細來源見各區塊下方附註。':'依各來源資料截至日計算，非盤中即時報價；詳細來源見各區塊下方附註。'):fallbackScore?'資料截至 '+BRIEF.date+' · 最後完整晨報快照，詳細來源見各區塊下方附註。':'';
   const headline=hasNum(L.total)?'市場溫度 '+L.total+'／100（'+L.zone+'）。'+(live&&live.badge?liveHeadline(live,meta):'依各來源資料截至日判讀，非盤中即時報價。'):fallbackScore?'尚未以本次讀取資料重算；以下保留最後完整快照的市場溫度（'+summaryZone+'）。':'本頁未計算正式總溫度：'+temperatureReason(meta,stock)+'。';
-  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),entry:entryWithLive(entryConditions(L,meta,stock),live,meta,stock,taipeiDate()),rules:Object.assign(ruleStatus(L,entryConditions(L,meta,stock)),{badge:live&&live.badge||null}),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
+  return Object.assign({},BRIEF,{renderedAt:taipeiTimestamp(),headline:headline,summaryScore:summaryScore,summaryZone:summaryZone,summaryMeta:summaryMeta,alerts:safeAlerts(meta,stock),entry:entryWithLive(entryConditions(L,meta,stock),live,meta,stock,taipeiDate()),rules:Object.assign(ruleStatus(L,entryConditions(L,meta,stock),live),{badge:live&&live.badge||null}),groups:[stockGroup,moneyGroup,globalGroup,riskGroup,preGroup,poolGroup],members:safeMembers(L,meta,stock),outlook:safeOutlook(),predictions:safePredictions(stock)});
 }
 function statusText(live,quotesMeta){
   if(live)return '各區塊附註列出資料來源與截至日。'+liveSummary(live,null);
